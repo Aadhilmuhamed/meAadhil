@@ -1,5 +1,5 @@
-import Dashboard from "@/components/dashboard/Dashboard";
+import Portfolio from "@/components/Portfolio";
 
 export default function Home() {
-  return <Dashboard />;
+  return <Portfolio />;
 }

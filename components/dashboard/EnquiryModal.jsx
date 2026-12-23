@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Dialog } from "radix-ui";
-import { ArrowRight, CircleCheck, Clock, Loader2, MessageCircle, MessageSquare, X } from "lucide-react";
+import { ArrowRight, Loader2, MessageCircle, MessageSquare, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { estimate } from "@/lib/estimate.mjs";
 import { Icon } from "@/lib/icons";
 import { budgets, enquiryServices, profile, timelines } from "@/lib/data";
 import { submitEnquiry } from "@/lib/submitEnquiry";
@@ -14,8 +15,8 @@ import { cn } from "@/lib/utils";
 const MAX_MSG = 300;
 const EMPTY = {
   services: [],
-  budget: "$500 - $1,500",
-  timeline: "1-2 weeks",
+  budget: "",
+  timeline: "",
   name: "",
   email: "",
   message: "",
@@ -24,10 +25,10 @@ const EMPTY = {
 function scoreOf(f) {
   return (
     (f.services.length ? 30 : 0) +
-    (f.budget ? 20 : 0) +
+    (f.services.length ? 20 : 0) +
     (f.name.trim() ? 15 : 0) +
     (f.email.trim().length >= 6 ? 15 : 0) +
-    (f.message.trim().length > 10 ? 20 : 0)
+    (f.message.trim() ? 20 : 0)
   );
 }
 
@@ -63,10 +64,19 @@ function EnquiryForm({ preset, onClose }) {
   const toggleService = (value) =>
     setForm((f) => ({
       ...f,
+      ...(f.services.length===1 && f.services[0]===value ? {budget:"",timeline:""} : {}),
       services: f.services.includes(value) ? f.services.filter((s) => s !== value) : [...f.services, value],
     }));
 
   const score = scoreOf(form);
+  const quote = estimate(form.services);
+  const custom = !!(form.budget || form.timeline);
+  const budget = form.budget || quote?.budget;
+  const timeline = form.timeline || quote?.timeline;
+  const summary = quote ? [form.services.join(", "), "Estimate: " + quote.budget + " USD, " + quote.timeline,
+    ...(quote.note ? [quote.note] : []),
+    ...(custom ? ["Preference: " + budget + ", " + timeline] : [])].join("\n") : "";
+  const whatsapp = summary ? profile.whatsapp+"?text="+encodeURIComponent(summary) : profile.whatsapp;
 
   const onSubmit = async (e) => {
     e.preventDefault();
@@ -76,9 +86,9 @@ function EnquiryForm({ preset, onClose }) {
     }
     setSending(true);
     try {
-      await submitEnquiry(form);
+      await submitEnquiry({ ...form, budget, timeline, message: [summary, form.message].join("\n\n") });
       toast.success("Project details sent!", {
-        description: `${profile.first} will reach out within 2 hours.`,
+        description: `${profile.first} will review your brief and get in touch.`,
       });
       setTimeout(onClose, 900);
     } catch (err) {
@@ -98,7 +108,7 @@ function EnquiryForm({ preset, onClose }) {
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.97, y: 8 }}
                 transition={{ type: "spring", stiffness: 320, damping: 28 }}
-                className="flex max-h-[96%] w-full max-w-3xl flex-col rounded-[30px] border-2 border-neutral-900 bg-white p-4 shadow-2xl sm:rounded-[36px] sm:p-6"
+                className="flex max-h-[96dvh] w-full max-w-3xl flex-col rounded-[30px] border-2 border-neutral-900 bg-white p-4 shadow-2xl sm:rounded-[36px] sm:p-6"
               >
                 {/* Header */}
                 <div className="mb-3 flex items-start gap-3">
@@ -108,14 +118,11 @@ function EnquiryForm({ preset, onClose }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Dialog.Title className="text-lg font-extrabold sm:text-xl">
-                        Work Directly with {profile.first}
+                        Plan your project
                       </Dialog.Title>
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-border bg-mint px-2 py-0.5 text-[10px] font-bold text-mint-ink">
-                        <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" /> Available Now
-                      </span>
                     </div>
                     <p id="enquiry-desc" className="text-[12px] text-neutral-500">
-                      1-on-1 solo developer • No agency middlemen • Replies in &lt; 2 hrs
+                      Choose services to see an estimated cost and delivery window.
                     </p>
                   </div>
                   <Dialog.Close
@@ -129,7 +136,7 @@ function EnquiryForm({ preset, onClose }) {
                 {/* Body */}
                 <div className="custom-scroll -mr-2 flex-1 space-y-2.5 overflow-y-auto pr-2">
                   <Section step="1" title="What can I build for you?" hint="Select one or multiple">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {enquiryServices.map((s) => {
                         const on = form.services.includes(s.value);
                         return (
@@ -139,13 +146,13 @@ function EnquiryForm({ preset, onClose }) {
                             aria-pressed={on}
                             onClick={() => toggleService(s.value)}
                             className={cn(
-                              "flex items-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[12px] font-bold transition-colors",
+                              "flex items-center gap-2 rounded-xl px-2 py-2 text-[12px] font-bold transition-colors",
                               on
-                                ? "border-2 border-neutral-900 bg-neutral-900 text-white"
+                                ? "border-2 border-emerald-700 bg-emerald-700 text-white"
                                 : "border-2 border-neutral-300 bg-white hover:border-neutral-500"
                             )}
                           >
-                            <Icon name={s.icon} className={cn("size-3.5 shrink-0", on ? s.on : "text-neutral-400")} />
+                            <Icon name={s.icon} className={cn("size-3.5 shrink-0", on ? "text-white" : "text-neutral-400")} />
                             {s.label}
                           </button>
                         );
@@ -153,40 +160,34 @@ function EnquiryForm({ preset, onClose }) {
                     </div>
                   </Section>
 
-                  <Section step="2" title="Estimated Budget & Timeline" hint="Flexible for solo builds">
-                    <div className="grid gap-2 sm:grid-cols-12">
-                      <div role="radiogroup" aria-label="Budget" className="grid grid-cols-2 gap-2 sm:col-span-8 sm:grid-cols-4">
-                        {budgets.map((b) => {
-                          const on = form.budget === b.value;
-                          return (
-                            <button
-                              key={b.value}
-                              type="button"
-                              role="radio"
-                              aria-checked={on}
-                              onClick={() => setForm((f) => ({ ...f, budget: b.value }))}
-                              className={cn(
-                                "rounded-xl border-2 px-2 py-1.5 text-center transition-colors",
-                                on ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white hover:border-neutral-500"
-                              )}
-                            >
-                              <b className="block text-[13px]">{b.label}</b>
-                              <span className={cn("block text-[10px]", on ? "text-white/70" : "text-neutral-500")}>{b.sub}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <label className="sm:col-span-4">
-                        <span className="sr-only">Timeline</span>
-                        <select value={form.timeline} onChange={set("timeline")} className={cn(inputCls, "h-full font-semibold")}>
-                          {timelines.map((t) => (
-                            <option key={t.value} value={t.value}>
-                              Timeline: {t.label}
-                            </option>
-                          ))}
+                  <Section step="2" title="Price & delivery" hint="USD">
+                    <div aria-live="polite" aria-atomic="true" className="rounded-xl bg-emerald-50 p-3 text-emerald-950">
+                      {quote ? <>
+                        <div className="flex flex-wrap justify-between gap-1 text-lg font-bold">
+                          <span>{quote.budget}</span><span>{quote.timeline}</span>
+                        </div>
+                        <p className="mt-1 text-xs">Estimated for {form.services.length} {form.services.length===1?"service":"services"} combined. I’ll confirm the quote after reviewing your brief.</p>
+                        {quote.note && <p className="mt-1 text-xs font-semibold">{quote.note}</p>}
+                      </> : <p className="text-sm">Select a service above to calculate your estimate.</p>}
+                    </div>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <label className="text-xs font-semibold">Your budget
+                        <select aria-label="Your budget" disabled={!quote} value={form.budget} onChange={set("budget")} className={cn(inputCls,"mt-1 disabled:opacity-50")}>
+                          <option value="">{quote ? "Suggested · "+quote.budget : "Automatic"}</option>
+                          {budgets.map(b=><option key={b.value} value={b.value}>{b.label}</option>)}
+                        </select>
+                      </label>
+                      <label className="text-xs font-semibold">Preferred timeline
+                        <select aria-label="Preferred timeline" disabled={!quote} value={form.timeline} onChange={set("timeline")} className={cn(inputCls,"mt-1 disabled:opacity-50")}>
+                          <option value="">{quote ? "Suggested · "+quote.timeline : "Automatic"}</option>
+                          {timelines.map(t=><option key={t.value} value={t.value}>{t.label}</option>)}
                         </select>
                       </label>
                     </div>
+                    {custom && quote && <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                      <span>Your preferences will be sent with the estimate.</span>
+                      <button type="button" className="font-bold text-emerald-800 underline" onClick={()=>setForm(f=>({...f,budget:"",timeline:""}))}>Use estimate</button>
+                    </div>}
                   </Section>
 
                   <Section step="3" title="Your Details & Project Brief" hint="Step 3 of 3">
@@ -215,7 +216,7 @@ function EnquiryForm({ preset, onClose }) {
                     </div>
                     <div className="relative mt-2">
                       <textarea
-                        rows={2}
+                        required rows={2}
                         aria-label="Project brief"
                         maxLength={MAX_MSG}
                         placeholder="Briefly describe what you need (e.g., build an AI SaaS MVP, create a WooCommerce store, or migrate an existing website) + share your current site link if you have one..."
@@ -246,28 +247,20 @@ function EnquiryForm({ preset, onClose }) {
                         transition={{ type: "spring", stiffness: 200, damping: 26 }}
                       />
                     </div>
-                    <span className="hidden items-center gap-3 text-[11px] font-semibold text-neutral-500 md:flex">
-                      <span className="inline-flex items-center gap-1">
-                        <CircleCheck className="size-3.5" /> 100% Direct Execution
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="size-3.5" /> Clear quote in 24h
-                      </span>
-                    </span>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <a
-                      href={profile.whatsapp}
+                      href={whatsapp}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-full border-2 border-emerald-500 px-4 py-2 text-[13px] font-bold text-emerald-700 transition-colors hover:bg-emerald-500 hover:text-white"
                     >
-                      <MessageCircle className="size-4" /> WhatsApp Me Directly
+                      <MessageCircle className="size-4" /> WhatsApp
                     </a>
                     <button
                       type="submit"
-                      disabled={sending}
-                      className="group inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-5 py-2 text-[13px] font-bold text-white transition-colors hover:bg-neutral-800 disabled:opacity-70"
+                      disabled={sending || !quote}
+                      className="group inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-5 py-2 text-[13px] font-bold text-white transition-colors hover:bg-emerald-800 disabled:opacity-70"
                     >
                       {sending ? (
                         <>
@@ -275,7 +268,7 @@ function EnquiryForm({ preset, onClose }) {
                         </>
                       ) : (
                         <>
-                          Send Project Details <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+                          Send brief <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
                         </>
                       )}
                     </button>
@@ -293,7 +286,7 @@ export default function EnquiryModal({ open, preset, onClose, container }) {
           <Dialog.Portal forceMount container={container}>
             <Dialog.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-md lg:absolute"
+                className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-md"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -303,7 +296,7 @@ export default function EnquiryModal({ open, preset, onClose, container }) {
               forceMount
               aria-describedby="enquiry-desc"
               onClick={(e) => e.target === e.currentTarget && onClose()}
-              className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 lg:absolute"
+              className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4"
             >
               <EnquiryForm preset={preset} onClose={onClose} />
             </Dialog.Content>

@@ -11,7 +11,7 @@ const nextConfig = {
   basePath,
   assetPrefix: basePath,
   images: { unoptimized: true },
-  agentRules: false,
+  devIndicators: false,
   // Exposed to the client so plain <a href> / <img src> can be prefixed via lib/basePath.js
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
